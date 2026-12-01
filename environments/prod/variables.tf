@@ -28,6 +28,11 @@ variable "name_prefix" {
   default = ""
 }
 
+variable "payload_uuid_tag" {
+  type    = string
+  default = ""
+}
+
 variable "ring_group" {
   type = object({
     name       = string

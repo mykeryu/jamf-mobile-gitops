@@ -1,10 +1,18 @@
 environment = "prod"
 name_prefix = ""
 
-# Ring 1: lab devices for the prod ring.
-# If prod is a separate Jamf Pro instance, drop the second criterion.
+# Same profile files as test, with ring-unique payload UUIDs (Jamf rejects
+# duplicates). Any 4 hex characters; must differ from every other ring's tag.
+payload_uuid_tag = "C0DE"
+
+# Ring 1: every supervised device that is NOT in the test ring, so no device
+# ever receives both the [TEST] and prod copies. Empty until a second
+# supervised device is enrolled; the prod health report allows an empty ring.
 ring_group = {
-  name       = "Ring 1 - Lab Prod"
-  type       = "static"
-  device_ids = [17]
+  name = "Ring 1 - Corporate Supervised"
+  type = "smart"
+  criteria = [
+    { name = "Supervised", search_type = "is", value = "Yes" },
+    { name = "Mobile Device Group", search_type = "not member of", value = "Ring 0 - Test Devices", and_or = "and" },
+  ]
 }

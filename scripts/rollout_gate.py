@@ -188,8 +188,19 @@ def main() -> int:
         return 0 if args.allow_empty else 1
 
     if args.trigger_inventory:
-        client.update_inventory(device_ids)
-        print("Sent UpdateInventory to the ring.")
+        # Best effort: a refused trigger only slows the gate down, it doesn't
+        # make the ring less healthy, so warn and keep polling.
+        try:
+            client.update_inventory(device_ids)
+            print("Sent UpdateInventory to the ring.")
+        except urllib.error.HTTPError as exc:
+            hint = ""
+            if exc.code in (401, 403):
+                hint = (" The API role needs 'Create Mobile Devices' and 'Send Inventory Requests to Mobile Devices'"
+                        " (Jamf Pro Server Actions); privilege changes apply to the next token.")
+            elif exc.code in (404, 410):
+                hint = " This Jamf Pro version may have removed the Classic UpdateInventory command."
+            print(f"WARNING: UpdateInventory refused (HTTP {exc.code}); polling on the devices' own schedule.{hint}")
 
     deadline = time.time() + args.timeout_minutes * 60
     while True:

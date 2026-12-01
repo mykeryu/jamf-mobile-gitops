@@ -27,7 +27,7 @@ iOS/iPadOS configuration managed as code: profiles live in Git, every change goe
 | Path | What it is |
 |---|---|
 | `profiles/catalog.yaml` | Which profiles exist. One list, deployed to every ring. |
-| `profiles/*.mobileconfig` | The profile payloads (unsigned XML plists). |
+| `profiles/*.mobileconfig` | The profile payloads (unsigned XML plists). Test deploys them verbatim. Prod gets the same files with ring-unique payload UUIDs stamped in (`payload_uuid_tag`), because Jamf rejects duplicate payload UUIDs. |
 | `modules/mobile-baseline/` | Creates a ring group and scopes every catalog profile to it. |
 | `environments/test`, `environments/prod` | One Terraform root + state per ring. Only `terraform.tfvars` differs. |
 | `scripts/lint_profiles.py` | Fails CI on bad plists, duplicate UUIDs, embedded secrets, or catalog/file mismatches. |
@@ -41,7 +41,7 @@ iOS/iPadOS configuration managed as code: profiles live in Git, every change goe
 
 Create these in **Settings › System › API roles and clients**.
 
-**Role `terraform-write`:** Create/Read/Update/Delete for Mobile Device Configuration Profiles, Smart Mobile Device Groups, and Static Mobile Device Groups. Also Read Mobile Devices, plus the server action that sends inventory update commands to mobile devices (used by the gate).
+**Role `terraform-write`:** Create/Read/Update/Delete for Mobile Device Configuration Profiles, Smart Mobile Device Groups, and Static Mobile Device Groups. Also Read and Create Mobile Devices, plus **Send Inventory Requests to Mobile Devices** (a Jamf Pro Server Action). The gate's UpdateInventory trigger uses the Classic API, which requires both of those last two.
 
 **Role `terraform-read`:** the Read privileges only.
 
@@ -128,9 +128,14 @@ python3 ../../scripts/rollout_gate.py --group "Ring 0 - Test Devices" \
 
 ## One Jamf instance or two?
 
-**One instance (default):** the rings coexist. Test profiles carry a `[TEST] ` prefix, and the prod smart group excludes Ring 0 members, so a device never gets both copies.
+**One instance (default):** the rings coexist. Test profiles carry a `[TEST] ` prefix and use the exported UUIDs. Prod profiles get `payload_uuid_tag` stamped into their UUIDs, and the prod smart group excludes Ring 0 members, so a device never gets both copies. Prod stays empty until a second supervised device is enrolled.
 
 **Two instances:** point the `prod*` environments' `JAMFPRO_URL` at the second instance, and remove the "not member of" criterion from `environments/prod/terraform.tfvars`.
+
+## Provider notes
+
+- The pinned provider is `~> 0.43.0`. Resource names changed after 0.18, so check the provider docs before you bump it.
+- `token_refresh_buffer_period_seconds = 30` is set because the provider's default 300-second buffer exceeds this instance's API token lifetime.
 
 ## Next steps
 

@@ -5,7 +5,7 @@ profiles:
   passcode:
     name: Passcode Policy
     file: passcode.mobileconfig
-    description: 6-digit non-simple passcode, 5 min auto-lock, wipe after 10 failures.
+    description: 8-character minimum non-simple passcode, 5 min auto-lock, wipe after 10 failures.
 
   restrictions:
     name: Baseline Restrictions

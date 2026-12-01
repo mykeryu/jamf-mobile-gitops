@@ -9,6 +9,23 @@ variable "name_prefix" {
   default     = ""
 }
 
+variable "payload_uuid_tag" {
+  description = <<-EOT
+    4 hex characters stamped into every PayloadUUID/PayloadIdentifier for this
+    ring (characters 25-28 of each UUID). Jamf Pro rejects two profiles with the
+    same payload UUID, so every ring after the first needs its own tag. The ring
+    that deploys the files verbatim (test) leaves this empty.
+  EOT
+
+  type    = string
+  default = ""
+
+  validation {
+    condition     = can(regex("^([0-9A-Fa-f]{4})?$", var.payload_uuid_tag))
+    error_message = "payload_uuid_tag must be empty or exactly 4 hex characters."
+  }
+}
+
 variable "profiles_dir" {
   description = "Directory holding catalog.yaml and the .mobileconfig files it references."
   type        = string

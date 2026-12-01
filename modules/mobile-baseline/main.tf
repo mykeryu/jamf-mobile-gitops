@@ -16,6 +16,20 @@ locals {
       level       = try(p.level, "Device Level")
     }
   }
+
+  # One set of Jamf-exported files serves every ring. Rings with a tag get the
+  # same payload with ring-unique UUIDs, so promoting test -> prod is the same
+  # commit, not a second copy of the file.
+  uuid_pattern = "/([0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-)[0-9A-Fa-f]{4}([0-9A-Fa-f]{8})/"
+  uuid_full    = "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}"
+
+  source_payloads = { for k, p in local.profiles : k => file("${var.profiles_dir}/${p.file}") }
+
+  payloads = {
+    for k, raw in local.source_payloads : k => (
+      var.payload_uuid_tag == "" ? raw : replace(raw, local.uuid_pattern, "$${1}${upper(var.payload_uuid_tag)}$${2}")
+    )
+  }
 }
 
 # --- Ring group --------------------------------------------------------------
@@ -62,11 +76,28 @@ resource "jamfpro_mobile_device_configuration_profile_plist" "this" {
   level              = each.value.level
   deployment_method  = "Install Automatically"
   redeploy_on_update = "Newly Assigned"
-  payloads           = file("${var.profiles_dir}/${each.value.file}")
+  payloads           = local.payloads[each.key]
 
   scope {
     all_mobile_devices      = false
     all_jss_users           = false
     mobile_device_group_ids = [local.ring_group_id]
+  }
+
+  lifecycle {
+    precondition {
+      condition     = var.payload_uuid_tag == "" || local.payloads[each.key] != local.source_payloads[each.key]
+      error_message = "payload_uuid_tag left ${each.value.file} unchanged (no UUIDs found, or the tag matched by chance). Pick a different tag."
+    }
+
+    # The provider hides PayloadUUID differences from plans, so check here that
+    # the rewrite kept every UUID well-formed.
+    precondition {
+      condition = (
+        length(regexall(local.uuid_full, local.payloads[each.key])) ==
+        length(regexall(local.uuid_full, local.source_payloads[each.key]))
+      )
+      error_message = "UUID rewrite produced malformed UUIDs in ${each.value.file}."
+    }
   }
 }
