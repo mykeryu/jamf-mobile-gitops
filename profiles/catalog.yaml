@@ -2,10 +2,6 @@
 # Key = stable Terraform address. Renaming a key destroys and recreates the
 # profile in Jamf Pro, so treat keys as permanent.
 profiles:
-  passcode:
-    name: Passcode Policy
-    file: passcode.mobileconfig
-    description: 8-character minimum non-simple passcode, 5 min auto-lock, wipe after 10 failures.
 
   restrictions:
     name: Baseline Restrictions
