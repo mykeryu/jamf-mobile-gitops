@@ -30,9 +30,9 @@ jobs:
     name: Lint & validate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: "~1.13"
           terraform_wrapper: false
@@ -67,7 +67,7 @@ jobs:
       TF_VAR_jamfpro_client_id: ${{ secrets.JAMFPRO_CLIENT_ID }}
       TF_VAR_jamfpro_client_secret: ${{ secrets.JAMFPRO_CLIENT_SECRET }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/tf-setup
         with:
           environment: ${{ matrix.env }}
@@ -97,7 +97,7 @@ jobs:
       TF_VAR_jamfpro_client_id: ${{ secrets.JAMFPRO_CLIENT_ID }}
       TF_VAR_jamfpro_client_secret: ${{ secrets.JAMFPRO_CLIENT_SECRET }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/tf-setup
         with:
           environment: test
@@ -137,7 +137,7 @@ jobs:
       TF_VAR_jamfpro_client_id: ${{ secrets.JAMFPRO_CLIENT_ID }}
       TF_VAR_jamfpro_client_secret: ${{ secrets.JAMFPRO_CLIENT_SECRET }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/tf-setup
         with:
           environment: prod
@@ -178,7 +178,7 @@ jobs:
       TF_VAR_jamfpro_client_id: ${{ secrets.JAMFPRO_CLIENT_ID }}
       TF_VAR_jamfpro_client_secret: ${{ secrets.JAMFPRO_CLIENT_SECRET }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/tf-setup
         with:
           environment: ${{ matrix.env }}
