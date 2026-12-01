@@ -1,0 +1,33 @@
+name: Terraform setup
+description: Install Terraform, assume the AWS state role via OIDC, and init one environment.
+
+inputs:
+  environment:
+    description: Folder under environments/ (test or prod)
+    required: true
+  aws-role-arn:
+    required: true
+  aws-region:
+    required: true
+  state-bucket:
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version: "~1.13"
+        terraform_wrapper: false
+
+    - uses: aws-actions/configure-aws-credentials@v4
+      with:
+        role-to-assume: ${{ inputs.aws-role-arn }}
+        aws-region: ${{ inputs.aws-region }}
+
+    - name: terraform init
+      shell: bash
+      run: |
+        terraform -chdir=environments/${{ inputs.environment }} init \
+          -backend-config="bucket=${{ inputs.state-bucket }}" \
+          -backend-config="region=${{ inputs.aws-region }}"

@@ -1,0 +1,201 @@
+name: Jamf mobile pipeline
+
+# PR            -> lint + validate + plan test & prod (read-only), shown in the job summary
+# merge to main -> apply test -> telemetry gate -> (human approval) -> apply prod
+# nightly       -> drift check: fails if anyone changed managed objects in the console
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 11 * * *" # 06:17 ET daily drift check
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # GitHub -> AWS OIDC for the state bucket
+
+concurrency:
+  group: jamf-mobile-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+
+jobs:
+  lint:
+    name: Lint & validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.13"
+          terraform_wrapper: false
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff
+
+      - name: Lint profiles
+        run: python3 scripts/lint_profiles.py profiles
+
+      - name: terraform validate
+        run: |
+          for env in test prod; do
+            terraform -chdir=environments/$env init -backend=false
+            terraform -chdir=environments/$env validate
+          done
+
+  plan:
+    name: Plan (${{ matrix.env }})
+    if: github.event_name == 'pull_request'
+    needs: lint
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [test, prod]
+    # *-plan environments hold a READ-ONLY Jamf API client and no approval rule,
+    # so PRs can preview changes without being able to make them.
+    environment: ${{ matrix.env }}-plan
+    env:
+      TF_VAR_jamfpro_instance_fqdn: ${{ vars.JAMFPRO_URL }}
+      TF_VAR_jamfpro_client_id: ${{ secrets.JAMFPRO_CLIENT_ID }}
+      TF_VAR_jamfpro_client_secret: ${{ secrets.JAMFPRO_CLIENT_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tf-setup
+        with:
+          environment: ${{ matrix.env }}
+          aws-role-arn: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          state-bucket: ${{ vars.STATE_BUCKET }}
+
+      - name: terraform plan
+        run: |
+          set -o pipefail
+          terraform -chdir=environments/${{ matrix.env }} plan -lock=false -no-color | tee plan.txt
+          {
+            echo "### Plan: ${{ matrix.env }}"
+            echo '```'
+            grep -E '^(Plan:|No changes|  # )' plan.txt || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-test:
+    name: Deploy to test ring
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: lint
+    runs-on: ubuntu-latest
+    environment: test
+    env:
+      TF_VAR_jamfpro_instance_fqdn: ${{ vars.JAMFPRO_URL }}
+      TF_VAR_jamfpro_client_id: ${{ secrets.JAMFPRO_CLIENT_ID }}
+      TF_VAR_jamfpro_client_secret: ${{ secrets.JAMFPRO_CLIENT_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tf-setup
+        with:
+          environment: test
+          aws-role-arn: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          state-bucket: ${{ vars.STATE_BUCKET }}
+
+      - name: terraform apply
+        run: |
+          terraform -chdir=environments/test plan -out=tfplan
+          terraform -chdir=environments/test apply tfplan
+
+      - name: Telemetry gate
+        env:
+          JAMFPRO_URL: ${{ vars.JAMFPRO_URL }}
+          JAMFPRO_CLIENT_ID: ${{ secrets.JAMFPRO_CLIENT_ID }}
+          JAMFPRO_CLIENT_SECRET: ${{ secrets.JAMFPRO_CLIENT_SECRET }}
+        run: |
+          python3 scripts/rollout_gate.py \
+            --group "$(terraform -chdir=environments/test output -raw ring_group_name)" \
+            --profiles-json "$(terraform -chdir=environments/test output -json profile_names)" \
+            --min-compliance "${{ vars.GATE_MIN_COMPLIANCE || '1.0' }}" \
+            --timeout-minutes "${{ vars.GATE_TIMEOUT_MINUTES || '20' }}" \
+            --trigger-inventory
+
+  deploy-prod:
+    name: Deploy to prod ring
+    needs: deploy-test
+    runs-on: ubuntu-latest
+    # Configure "Required reviewers" on this environment in GitHub settings:
+    # the job pauses here until you approve, after the gate has passed.
+    environment: prod
+    env:
+      TF_VAR_jamfpro_instance_fqdn: ${{ vars.JAMFPRO_URL }}
+      TF_VAR_jamfpro_client_id: ${{ secrets.JAMFPRO_CLIENT_ID }}
+      TF_VAR_jamfpro_client_secret: ${{ secrets.JAMFPRO_CLIENT_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tf-setup
+        with:
+          environment: prod
+          aws-role-arn: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          state-bucket: ${{ vars.STATE_BUCKET }}
+
+      - name: terraform apply
+        run: |
+          terraform -chdir=environments/prod plan -out=tfplan
+          terraform -chdir=environments/prod apply tfplan
+
+      - name: Post-deploy health report (non-blocking)
+        continue-on-error: true
+        env:
+          JAMFPRO_URL: ${{ vars.JAMFPRO_URL }}
+          JAMFPRO_CLIENT_ID: ${{ secrets.JAMFPRO_CLIENT_ID }}
+          JAMFPRO_CLIENT_SECRET: ${{ secrets.JAMFPRO_CLIENT_SECRET }}
+        run: |
+          python3 scripts/rollout_gate.py \
+            --group "$(terraform -chdir=environments/prod output -raw ring_group_name)" \
+            --profiles-json "$(terraform -chdir=environments/prod output -json profile_names)" \
+            --min-compliance 0.9 --timeout-minutes 10 --allow-empty
+
+  drift:
+    name: Drift check (${{ matrix.env }})
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [test, prod]
+    environment: ${{ matrix.env }}-plan
+    env:
+      TF_VAR_jamfpro_instance_fqdn: ${{ vars.JAMFPRO_URL }}
+      TF_VAR_jamfpro_client_id: ${{ secrets.JAMFPRO_CLIENT_ID }}
+      TF_VAR_jamfpro_client_secret: ${{ secrets.JAMFPRO_CLIENT_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tf-setup
+        with:
+          environment: ${{ matrix.env }}
+          aws-role-arn: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          state-bucket: ${{ vars.STATE_BUCKET }}
+
+      - name: Detect drift
+        run: |
+          set +e
+          terraform -chdir=environments/${{ matrix.env }} plan -lock=false -detailed-exitcode -no-color > plan.txt
+          code=$?
+          set -e
+          if [ "$code" -eq 2 ]; then
+            {
+              echo "### ⚠️ Drift detected in ${{ matrix.env }}"
+              echo "Someone changed Terraform-managed objects outside Git. Re-apply from main or codify the change."
+              echo '```'
+              grep -E '^(Plan:|  # )' plan.txt || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          exit "$code"

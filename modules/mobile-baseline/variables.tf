@@ -1,0 +1,45 @@
+variable "environment" {
+  description = "Rollout stage this instance of the module represents (e.g. test, prod)."
+  type        = string
+}
+
+variable "name_prefix" {
+  description = "Prefix added to every profile name so stages can coexist on one Jamf Pro instance (e.g. \"[TEST] \")."
+  type        = string
+  default     = ""
+}
+
+variable "profiles_dir" {
+  description = "Directory holding catalog.yaml and the .mobileconfig files it references."
+  type        = string
+}
+
+variable "ring_group" {
+  description = <<-EOT
+    The device group this stage deploys to.
+      type = "static" -> a hand-picked set of device IDs (good for a test ring)
+      type = "smart"  -> criteria-based membership (good for a production ring)
+  EOT
+
+  type = object({
+    name       = string
+    type       = string
+    device_ids = optional(list(number), [])
+    criteria = optional(list(object({
+      name        = string
+      search_type = string
+      value       = string
+      and_or      = optional(string, "and")
+    })), [])
+  })
+
+  validation {
+    condition     = contains(["static", "smart"], var.ring_group.type)
+    error_message = "ring_group.type must be \"static\" or \"smart\"."
+  }
+
+  validation {
+    condition     = var.ring_group.type != "smart" || length(var.ring_group.criteria) > 0
+    error_message = "A smart ring group needs at least one criterion, otherwise it would match every device."
+  }
+}
