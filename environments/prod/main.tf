@@ -31,6 +31,6 @@ module "baseline" {
 
   environment  = var.environment
   name_prefix  = var.name_prefix
-  profiles_dir = "${path.root}/../../profiles"
+  profiles_dir = "${path.root}/../../profiles-prod"
   ring_group   = var.ring_group
 }
