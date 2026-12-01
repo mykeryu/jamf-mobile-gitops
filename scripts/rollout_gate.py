@@ -9,12 +9,20 @@ After Terraform applies profiles to the test ring, this script:
      time until enough devices report every expected profile, or the timeout hits.
 
 A device is:
-  compliant  - recent inventory AND every expected profile is installed
-  pending    - recent inventory but one or more expected profiles missing
+  compliant  - inventory reported after --fresh-since AND every expected
+               profile is installed
+  awaiting   - checked in recently, but its last inventory predates the deploy,
+               so it can't yet prove it has the new version of a profile
+  pending    - fresh inventory, but one or more expected profiles missing
   stale      - no inventory within --stale-hours (excluded from the ratio,
                because we can't tell what it has; reported so you can chase it)
 
-Exit 0 when compliant / (compliant + pending) >= --min-compliance, else 1.
+Why --fresh-since matters: the gate matches profiles by name, and a changed
+profile keeps its name. Without a freshness cutoff, inventory taken before the
+deploy would show the old version and still count as compliant.
+
+Exit 0 when compliant / (compliant + awaiting + pending) >= --min-compliance,
+else 1.
 That exit code is what stops the prod job in the pipeline.
 
 Standard library only. Credentials come from environment variables:
@@ -110,7 +118,8 @@ class DeviceResult:
     missing: list[str] = field(default_factory=list)
 
 
-def evaluate(client: JamfClient, device_ids: list[int], expected: list[str], stale_hours: float) -> list[DeviceResult]:
+def evaluate(client: JamfClient, device_ids: list[int], expected: list[str], stale_hours: float,
+             fresh_since_ms: float = 0) -> list[DeviceResult]:
     now_ms = time.time() * 1000
     results = []
     for did in device_ids:
@@ -123,6 +132,8 @@ def evaluate(client: JamfClient, device_ids: list[int], expected: list[str], sta
         missing = [p for p in expected if p.strip().lower() not in installed]
         if age_h is None or age_h > stale_hours:
             status = "stale"
+        elif last_inv_ms < fresh_since_ms:
+            status = "awaiting"
         elif missing:
             status = "pending"
         else:
@@ -132,19 +143,22 @@ def evaluate(client: JamfClient, device_ids: list[int], expected: list[str], sta
 
 
 def ratio(results: list[DeviceResult]) -> float | None:
-    counted = [r for r in results if r.status in ("compliant", "pending", "error")]
+    counted = [r for r in results if r.status in ("compliant", "awaiting", "pending", "error")]
     if not counted:
         return None
     return sum(r.status == "compliant" for r in counted) / len(counted)
 
 
-def summary_markdown(group: str, results: list[DeviceResult], r: float | None, threshold: float, passed: bool) -> str:
-    icon = {"compliant": "✅", "pending": "⏳", "stale": "💤", "error": "❌"}
+def summary_markdown(group: str, results: list[DeviceResult], r: float | None, threshold: float, passed: bool,
+                     fresh_since_ms: float = 0) -> str:
+    icon = {"compliant": "✅", "awaiting": "🕒", "pending": "⏳", "stale": "💤", "error": "❌"}
     lines = [
         f"### Rollout gate: {'PASSED' if passed else 'FAILED'}",
         "",
         f"Ring **{group}**: compliance **{'n/a' if r is None else f'{r:.0%}'}** (threshold {threshold:.0%})",
         "",
+        *([f"Counting only inventory reported after {time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime(fresh_since_ms / 1000))}.", ""]
+          if fresh_since_ms else []),
         "| Device | Status | Last inventory | Missing profiles |",
         "|---|---|---|---|",
     ]
@@ -163,6 +177,9 @@ def main() -> int:
     ap.add_argument("--poll-seconds", type=float, default=60)
     ap.add_argument("--stale-hours", type=float, default=24, help="Inventory older than this = stale, excluded from the ratio")
     ap.add_argument("--trigger-inventory", action="store_true", help="Send UpdateInventory to the ring before polling")
+    ap.add_argument("--fresh-since", type=float, default=0,
+                    help="Unix time (seconds) of the deploy. Inventory older than this can't count as compliant. "
+                         "Pair with --trigger-inventory, or devices wait for their own inventory schedule.")
     ap.add_argument("--allow-empty", action="store_true", help="Pass if the ring has no devices (not recommended)")
     args = ap.parse_args()
 
@@ -204,16 +221,16 @@ def main() -> int:
 
     deadline = time.time() + args.timeout_minutes * 60
     while True:
-        results = evaluate(client, device_ids, expected, args.stale_hours)
+        results = evaluate(client, device_ids, expected, args.stale_hours, args.fresh_since * 1000)
         r = ratio(results)
-        counts = {s: sum(x.status == s for x in results) for s in ("compliant", "pending", "stale", "error")}
+        counts = {s: sum(x.status == s for x in results) for s in ("compliant", "awaiting", "pending", "stale", "error")}
         print(f"[{time.strftime('%H:%M:%S')}] compliance={'n/a' if r is None else f'{r:.0%}'} {counts}")
         passed = r is not None and r >= args.min_compliance
         if passed or time.time() >= deadline:
             break
         time.sleep(args.poll_seconds)
 
-    report = summary_markdown(args.group, results, r, args.min_compliance, passed)
+    report = summary_markdown(args.group, results, r, args.min_compliance, passed, args.fresh_since * 1000)
     print(report)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
