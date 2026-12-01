@@ -120,8 +120,7 @@ jobs:
             --group "$(terraform -chdir=environments/test output -raw ring_group_name)" \
             --profiles-json "$(terraform -chdir=environments/test output -json profile_names)" \
             --min-compliance "${{ vars.GATE_MIN_COMPLIANCE || '1.0' }}" \
-            --timeout-minutes "${{ vars.GATE_TIMEOUT_MINUTES || '20' }}" \
-            --trigger-inventory
+            --timeout-minutes "${{ vars.GATE_TIMEOUT_MINUTES || '20' }}"
 
   deploy-prod:
     name: Deploy to prod ring

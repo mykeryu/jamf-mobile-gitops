@@ -100,7 +100,7 @@ data "aws_iam_policy_document" "trust" {
     condition {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:*"]
+      values   = ["repo:${var.github_repo}:*", "repo:mykeryu@34894559/jamf-mobile-gitops@1479357673:*"]
     }
   }
 }
