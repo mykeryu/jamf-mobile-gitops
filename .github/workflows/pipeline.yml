@@ -109,6 +109,7 @@ jobs:
         run: |
           terraform -chdir=environments/test plan -out=tfplan
           terraform -chdir=environments/test apply tfplan
+          echo "APPLIED_AT=$(date +%s)" >> "$GITHUB_ENV"
 
       - name: Telemetry gate
         env:
@@ -121,7 +122,8 @@ jobs:
             --profiles-json "$(terraform -chdir=environments/test output -json profile_names)" \
             --min-compliance "${{ vars.GATE_MIN_COMPLIANCE || '1.0' }}" \
             --timeout-minutes "${{ vars.GATE_TIMEOUT_MINUTES || '20' }}" \
-            --trigger-inventory
+            --trigger-inventory \
+            --fresh-since "$APPLIED_AT"
 
   deploy-prod:
     name: Deploy to prod ring
@@ -147,6 +149,7 @@ jobs:
         run: |
           terraform -chdir=environments/prod plan -out=tfplan
           terraform -chdir=environments/prod apply tfplan
+          echo "APPLIED_AT=$(date +%s)" >> "$GITHUB_ENV"
 
       - name: Post-deploy health report (non-blocking)
         continue-on-error: true
@@ -158,7 +161,8 @@ jobs:
           python3 scripts/rollout_gate.py \
             --group "$(terraform -chdir=environments/prod output -raw ring_group_name)" \
             --profiles-json "$(terraform -chdir=environments/prod output -json profile_names)" \
-            --min-compliance 0.9 --timeout-minutes 10 --allow-empty
+            --min-compliance 0.9 --timeout-minutes 10 --allow-empty \
+            --trigger-inventory --fresh-since "$APPLIED_AT"
 
   drift:
     name: Drift check (${{ matrix.env }})

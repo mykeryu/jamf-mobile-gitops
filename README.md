@@ -31,7 +31,7 @@ iOS/iPadOS configuration managed as code: profiles live in Git, every change goe
 | `modules/mobile-baseline/` | Creates a ring group and scopes every catalog profile to it. |
 | `environments/test`, `environments/prod` | One Terraform root + state per ring. Only `terraform.tfvars` differs. |
 | `scripts/lint_profiles.py` | Fails CI on bad plists, duplicate UUIDs, embedded secrets, or catalog/file mismatches. |
-| `scripts/rollout_gate.py` | The telemetry gate. Standard library only. |
+| `scripts/rollout_gate.py` | The telemetry gate. Counts a device as compliant only if its inventory arrived after the apply (`--fresh-since`), because a changed profile keeps its name. Standard library only. |
 | `bootstrap/` | One-time AWS setup: S3 state bucket + GitHub OIDC role (no static AWS keys). |
 | `.github/workflows/pipeline.yml` | Lint → plan → test → gate → approval → prod, plus nightly drift. |
 
