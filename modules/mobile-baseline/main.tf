@@ -14,6 +14,7 @@ locals {
       file        = p.file
       description = try(p.description, "")
       level       = try(p.level, "Device Level")
+      category_id = try(p.category_id, -1)
     }
   }
 
@@ -77,6 +78,7 @@ resource "jamfpro_mobile_device_configuration_profile_plist" "this" {
   deployment_method  = "Install Automatically"
   redeploy_on_update = "Newly Assigned"
   payloads           = local.payloads[each.key]
+  category_id        = each.value.category_id
 
   scope {
     all_mobile_devices      = false
