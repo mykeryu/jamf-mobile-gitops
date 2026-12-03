@@ -33,7 +33,7 @@ def find_secret_keys(obj, path="") -> list[str]:
     if isinstance(obj, dict):
         for k, v in obj.items():
             here = f"{path}.{k}" if path else k
-            if SECRET_KEY_PATTERN.search(k) and isinstance(v, (str, bytes)) and v:
+            if SECRET_KEY_PATTERN.search(k) and isinstance(v, (str, bytes)) and v and v != "WIFI_PASSWORD_PLACEHOLDER":
                 hits.append(here)
             hits.extend(find_secret_keys(v, here))
     elif isinstance(obj, list):

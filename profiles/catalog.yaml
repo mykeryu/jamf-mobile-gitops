@@ -8,3 +8,8 @@ profiles:
     file: restrictions.mobileconfig
     description: Encrypted backups, no untrusted enterprise apps, managed-open-in, no manual profile installs (supervised).
     category_id: 21
+
+  bahamut_iot_wifi:
+    name: Bahamut IoT Wi-Fi
+    file: bahamut-iot-wifi.mobileconfig
+    description: This profile joins IoT devices to the Bahamut IoT SSID.
