@@ -17,6 +17,13 @@ variable "jamfpro_client_secret" {
   sensitive   = true
 }
 
+variable "wifi_password" {
+  description = "Wi-Fi password substituted for WIFI_PASSWORD_PLACEHOLDER in profile files. Set via TF_VAR_wifi_password in CI, never committed."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 # --- Stage settings (terraform.tfvars) -------------------------------------
 
 variable "environment" {

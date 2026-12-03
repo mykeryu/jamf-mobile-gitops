@@ -66,6 +66,7 @@ jobs:
       TF_VAR_jamfpro_instance_fqdn: ${{ vars.JAMFPRO_URL }}
       TF_VAR_jamfpro_client_id: ${{ secrets.JAMFPRO_CLIENT_ID }}
       TF_VAR_jamfpro_client_secret: ${{ secrets.JAMFPRO_CLIENT_SECRET }}
+      TF_VAR_wifi_password: ${{ secrets.WIFI_PASSWORD }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/tf-setup
@@ -96,6 +97,7 @@ jobs:
       TF_VAR_jamfpro_instance_fqdn: ${{ vars.JAMFPRO_URL }}
       TF_VAR_jamfpro_client_id: ${{ secrets.JAMFPRO_CLIENT_ID }}
       TF_VAR_jamfpro_client_secret: ${{ secrets.JAMFPRO_CLIENT_SECRET }}
+      TF_VAR_wifi_password: ${{ secrets.WIFI_PASSWORD }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/tf-setup
@@ -136,6 +138,7 @@ jobs:
       TF_VAR_jamfpro_instance_fqdn: ${{ vars.JAMFPRO_URL }}
       TF_VAR_jamfpro_client_id: ${{ secrets.JAMFPRO_CLIENT_ID }}
       TF_VAR_jamfpro_client_secret: ${{ secrets.JAMFPRO_CLIENT_SECRET }}
+      TF_VAR_wifi_password: ${{ secrets.WIFI_PASSWORD }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/tf-setup
@@ -177,6 +180,7 @@ jobs:
       TF_VAR_jamfpro_instance_fqdn: ${{ vars.JAMFPRO_URL }}
       TF_VAR_jamfpro_client_id: ${{ secrets.JAMFPRO_CLIENT_ID }}
       TF_VAR_jamfpro_client_secret: ${{ secrets.JAMFPRO_CLIENT_SECRET }}
+      TF_VAR_wifi_password: ${{ secrets.WIFI_PASSWORD }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/tf-setup

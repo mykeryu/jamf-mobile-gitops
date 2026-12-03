@@ -8,7 +8,12 @@ variable "name_prefix" {
   type        = string
   default     = ""
 }
-
+variable "wifi_password" {
+  description = "Wi-Fi password substituted for WIFI_PASSWORD_PLACEHOLDER in profile files."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
 variable "payload_uuid_tag" {
   description = <<-EOT
     4 hex characters stamped into every PayloadUUID/PayloadIdentifier for this

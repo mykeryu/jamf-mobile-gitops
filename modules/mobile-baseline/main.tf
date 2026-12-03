@@ -24,7 +24,13 @@ locals {
   uuid_pattern = "/([0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-)[0-9A-Fa-f]{4}([0-9A-Fa-f]{8})/"
   uuid_full    = "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}"
 
-  source_payloads = { for k, p in local.profiles : k => file("${var.profiles_dir}/${p.file}") }
+  # Wi-Fi passwords are escaped for XML, then substituted for the placeholder
+  # in each profile file before the UUID rewrite runs.
+  wifi_password_xml = replace(replace(replace(var.wifi_password, "&", "&amp;"), "<", "&lt;"), ">", "&gt;")
+
+  source_payloads = {
+    for k, p in local.profiles : k => replace(file("${var.profiles_dir}/${p.file}"), "WIFI_PASSWORD_PLACEHOLDER", local.wifi_password_xml)
+  }
 
   payloads = {
     for k, raw in local.source_payloads : k => (
