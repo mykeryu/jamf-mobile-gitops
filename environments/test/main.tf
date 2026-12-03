@@ -28,10 +28,10 @@ provider "jamfpro" {
 
 module "baseline" {
   source = "../../modules/mobile-baseline"
-  
-  environment  = var.environment
-  name_prefix  = var.name_prefix
-  profiles_dir = "${path.root}/../../profiles"
-  ring_group   = var.ring_group
+
+  environment   = var.environment
+  name_prefix   = var.name_prefix
+  profiles_dir  = "${path.root}/../../profiles"
+  ring_group    = var.ring_group
   wifi_password = var.wifi_password
 }
