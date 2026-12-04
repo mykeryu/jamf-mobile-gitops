@@ -109,3 +109,12 @@ resource "jamfpro_mobile_device_configuration_profile_plist" "this" {
     }
   }
 }
+
+# Stop managing the webcliptest test profile. The Jamf objects stay in place;
+# Terraform just forgets them, so payload drift checks no longer apply to it.
+removed {
+  from = jamfpro_mobile_device_configuration_profile_plist.this["webcliptest"]
+  lifecycle {
+    destroy = false
+  }
+}
