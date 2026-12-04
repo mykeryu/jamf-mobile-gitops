@@ -8,3 +8,7 @@ profiles:
     file: restrictions.mobileconfig
     description: Encrypted backups, no untrusted enterprise apps, managed-open-in, no manual profile installs (supervised).
     category_id: 21
+  webcliptest:
+    name: webcliptest
+    file: webcliptest.mobileconfig
+    description: This profile tests adding a webclip to the homescreen.
