@@ -34,4 +34,6 @@ module "baseline" {
   profiles_dir  = "${path.root}/../../profiles"
   ring_group    = var.ring_group
   wifi_password = var.wifi_password
+
+  payload_uuid_tag = var.payload_uuid_tag
 }
